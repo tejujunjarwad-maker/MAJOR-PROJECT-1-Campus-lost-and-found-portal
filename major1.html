@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Campus Lost & Found Portal</title>
+
+<style>
+body { font-family: Arial; text-align:center; background:#f4f4f4; }
+.hidden { display:none; }
+input, textarea, select { margin:5px; padding:8px; width:250px; }
+button { padding:8px; margin:5px; cursor:pointer; }
+.card {
+  background:white;
+  margin:10px auto;
+  padding:10px;
+  width:300px;
+  border-radius:5px;
+}
+img { width:100%; height:150px; object-fit:cover; }
+</style>
+
+</head>
+<body>
+
+<h2>Campus Lost & Found Portal</h2>
+
+<!-- LOGIN / REGISTER -->
+<div id="authSection">
+  <input id="name" placeholder="Name"><br>
+  <input id="contact" placeholder="Contact"><br>
+  <input id="dept" placeholder="Department"><br>
+  <input id="username" placeholder="Username"><br>
+  <input id="password" type="password" placeholder="Password"><br>
+  <button onclick="register()">Register</button>
+  <button onclick="login()">Login</button>
+</div>
+
+<!-- MAIN APP -->
+<div id="appSection" class="hidden">
+
+  <h3 id="welcome"></h3>
+
+  <!-- POST ITEM -->
+  <h3>Post Lost / Found Item</h3>
+  <input id="itemName" placeholder="Item Name"><br>
+  <textarea id="desc" placeholder="Description"></textarea><br>
+  <input id="location" placeholder="Location"><br>
+  <select id="type">
+    <option>Lost</option>
+    <option>Found</option>
+  </select><br>
+  <input type="file" id="image"><br>
+  <button onclick="postItem()">Post</button>
+
+  <!-- SEARCH -->
+  <h3>Search Items</h3>
+  <input id="search" placeholder="Search..." onkeyup="displayItems()">
+
+  <!-- ITEMS -->
+  <div id="items"></div>
+
+  <button onclick="logout()">Logout</button>
+
+  <!-- ADMIN PANEL -->
+  <div id="adminPanel" class="hidden">
+    <h3>Admin Panel</h3>
+    <button onclick="clearAll()">Remove All Posts</button>
+  </div>
+
+</div>
+
+<script>
+let users = JSON.parse(localStorage.getItem("users")) || [];
+let items = JSON.parse(localStorage.getItem("items")) || [];
+let currentUser = JSON.parse(localStorage.getItem("currentUser"));
+
+// REGISTER
+function register() {
+  let user = {
+    name: name.value,
+    contact: contact.value,
+    dept: dept.value,
+    username: username.value,
+    password: password.value
+  };
+  users.push(user);
+  localStorage.setItem("users", JSON.stringify(users));
+  alert("Registered!");
+}
+
+// LOGIN
+function login() {
+  let user = users.find(u => u.username === username.value && u.password === password.value);
+  if (user) {
+    localStorage.setItem("currentUser", JSON.stringify(user));
+    loadApp();
+  } else alert("Invalid login");
+}
+
+// LOAD APP
+function loadApp() {
+  document.getElementById("authSection").classList.add("hidden");
+  document.getElementById("appSection").classList.remove("hidden");
+
+  currentUser = JSON.parse(localStorage.getItem("currentUser"));
+  welcome.innerText = "Welcome " + currentUser.name;
+
+  if (currentUser.username === "admin") {
+    document.getElementById("adminPanel").classList.remove("hidden");
+  }
+
+  displayItems();
+}
+
+// LOGOUT
+function logout() {
+  localStorage.removeItem("currentUser");
+  location.reload();
+}
+
+// POST ITEM
+function postItem() {
+  let file = document.getElementById("image").files[0];
+  let reader = new FileReader();
+
+  reader.onload = function() {
+    let item = {
+      id: Date.now(),
+      name: itemName.value,
+      desc: desc.value,
+      location: location.value,
+      type: type.value,
+      image: reader.result,
+      user: currentUser.username,
+      claims: []
+    };
+    items.push(item);
+    localStorage.setItem("items", JSON.stringify(items));
+    displayItems();
+  };
+
+  if (file) reader.readAsDataURL(file);
+}
+
+// DISPLAY ITEMS
+function displayItems() {
+  let container = document.getElementById("items");
+  container.innerHTML = "";
+
+  let keyword = search.value.toLowerCase();
+
+  items.filter(i =>
+    i.name.toLowerCase().includes(keyword) ||
+    i.desc.toLowerCase().includes(keyword)
+  ).forEach(item => {
+
+    let claimsHTML = item.claims.map((c, iIndex) => `
+      <p>${c.user} - ${c.status}
+      ${item.user === currentUser.username ? `
+      <button onclick="approve(${item.id},${iIndex})">Approve</button>
+      <button onclick="reject(${item.id},${iIndex})">Reject</button>` : ""}</p>
+    `).join("");
+
+    container.innerHTML += `
+      <div class="card">
+        <img src="${item.image}">
+        <h3>${item.name} (${item.type})</h3>
+        <p>${item.desc}</p>
+        <p>${item.location}</p>
+
+        <button onclick="claimItem(${item.id})">Claim</button>
+
+        ${claimsHTML}
+
+        ${currentUser.username === "admin" ? `
+        <button onclick="deleteItem(${item.id})">Delete</button>` : ""}
+      </div>
+    `;
+  });
+}
+
+// CLAIM ITEM
+function claimItem(id) {
+  let item = items.find(i => i.id === id);
+  item.claims.push({ user: currentUser.username, status: "Pending" });
+  localStorage.setItem("items", JSON.stringify(items));
+  displayItems();
+}
+
+// APPROVE
+function approve(id, index) {
+  let item = items.find(i => i.id === id);
+  item.claims[index].status = "Approved";
+  localStorage.setItem("items", JSON.stringify(items));
+  displayItems();
+}
+
+// REJECT
+function reject(id, index) {
+  let item = items.find(i => i.id === id);
+  item.claims[index].status = "Rejected";
+  localStorage.setItem("items", JSON.stringify(items));
+  displayItems();
+}
+
+// DELETE (ADMIN)
+function deleteItem(id) {
+  items = items.filter(i => i.id !== id);
+  localStorage.setItem("items", JSON.stringify(items));
+  displayItems();
+}
+
+// CLEAR ALL (ADMIN)
+function clearAll() {
+  localStorage.removeItem("items");
+  items = [];
+  displayItems();
+}
+
+// AUTO LOGIN
+if (currentUser) loadApp();
+</script>
+
+</body>
+</html>
